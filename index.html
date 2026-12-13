@@ -7,51 +7,42 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<nav class="rail">
-  <div class="server">RM</div>
-</nav>
+<h1>Remix Machine</h1>
+<p>Rebuild one picture or sound out of another. Your files stay on your device.</p>
 
-<aside class="channels">
-  <header>Remix Machine</header>
-  <h3>Channels</h3>
-  <button class="channel active" data-view="chat"># training</button>
-  <button class="channel" data-view="about"># how-it-works</button>
-  <footer><span class="dot"></span> Running on your device</footer>
-</aside>
-
-<main>
-  <header>
-    <span># <span id="title">training</span></span>
-    <span class="mobile-tabs"><button data-view="chat">Chat</button><button data-view="about">Info</button></span>
-  </header>
-
-  <section id="feed" aria-live="polite"></section>
-
-  <section id="about" hidden>
-    <h2>How it works</h2>
-    <p>The target says what the result should look or sound like. The material supplies the pieces.</p>
-    <p>Pictures are rebuilt by moving pixels. Sounds are rebuilt by reordering short slices.</p>
-    <p>Training keeps swapping pieces and keeps each swap that gets closer. This is a search method, not a neural network, and it stops once it stops finding better swaps.</p>
-    <p>There are no accounts, keys or fees, and your files are not uploaded anywhere.</p>
-  </section>
-
-  <div id="dock">
-    <div class="toolbar">
-      <button id="target">+ Target</button>
-      <button id="source">+ Material</button>
-      <button id="start" class="primary">Start</button>
-      <button id="stop" disabled>Stop</button>
-      <label>Minutes <input type="number" id="mins" value="1" min="0" step="0.5"></label>
-      <label>Size <select id="size"><option>128</option><option selected>256</option><option>384</option><option>512</option></select></label>
-      <label><input type="checkbox" id="head"> Head start</label>
-      <input type="file" id="targetFile" accept="image/*,audio/*" hidden>
-      <input type="file" id="sourceFile" accept="image/*,audio/*" hidden>
-    </div>
-    <form id="composer">
-      <input id="command" placeholder="Type /help" autocomplete="off" aria-label="Command">
-    </form>
+<div class="grid">
+  <div class="card">
+    <h2>1. Target (what it should look or sound like)</h2>
+    <input type="file" id="fileT" accept="image/*,audio/*">
+    <div id="prevT"></div>
   </div>
-</main>
+  <div class="card">
+    <h2>2. Material (what it gets built out of)</h2>
+    <input type="file" id="fileS" accept="image/*,audio/*">
+    <div id="prevS"></div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>3. Train</h2>
+  <label>Minutes (0 = no limit) <input type="number" id="mins" value="1" min="0" step="0.5"></label>
+  <label>Picture size <select id="size"><option>128</option><option selected>256</option><option>384</option><option>512</option></select></label>
+  <label><input type="checkbox" id="head"> Picture head start</label>
+  <label><input type="checkbox" id="pitch" checked> Pitch sound clips to follow the tune</label>
+  <div class="row">
+    <button class="primary" id="start" disabled>Start</button>
+    <button id="stop" disabled>Stop</button>
+    <button id="replay" disabled>Replay pixel movement</button>
+    <button id="save" disabled>Download result</button>
+  </div>
+  <p id="status">Choose both files.</p>
+</div>
+
+<div class="card">
+  <h2>Result</h2>
+  <canvas id="out" width="256" height="256"></canvas>
+  <audio id="outA" controls hidden></audio>
+</div>
 <script src="app.js"></script>
 </body>
 </html>
