@@ -155,7 +155,7 @@ function toWav(y){
 }
 
 // ---------- sound: place copies of the clip to rebuild the target ----------
-const STEP = 256, BANDS = 48, MAXLEN = 32;
+const STEP = 256, BANDS = 48, MAXLEN = 96;
 
 // loudness in each frequency band, one row every STEP samples
 function bands(data, frames){
@@ -186,8 +186,36 @@ function repitch(clip, semitones){
   }
   return out;
 }
+// Make a clip longer or shorter without changing its pitch: overlap small windows,
+// nudging each one so that it lines up with the one before.
+function stretch(clip, factor){
+  if (factor === 1) return clip;
+  const win = Math.min(512, clip.length) & ~1, hop = win/2;
+  if (hop < 8) return clip;
+  const length = Math.max(win, Math.round(clip.length*factor)), last = clip.length - win;
+  const out = new Float32Array(length), weight = new Float32Array(length);
+  let prev = 0;
+  for (let o = 0; o < length; o += hop){
+    const ideal = Math.min(last, Math.round(o/factor));
+    let at = ideal, top = -Infinity;
+    if (o > 0) for (let c = Math.max(0, ideal - hop/2); c <= Math.min(last, ideal + hop/2); c += 2){
+      let dot = 0, size = 1e-9;
+      for (let i = 0; i < hop; i += 2){ const v = clip[c+i]; dot += v*(clip[prev+hop+i] || 0); size += v*v; }
+      if (dot/Math.sqrt(size) > top){ top = dot/Math.sqrt(size); at = c; }
+    }
+    for (let i = 0; i < win && o+i < length; i++){
+      const w = 0.5 - 0.5*Math.cos(2*Math.PI*(i+0.5)/win);
+      out[o+i] += clip[at+i]*w; weight[o+i] += w;
+    }
+    prev = at;
+  }
+  // keep the original attack and fade the very end, so there are no extra pops
+  for (let i = 0; i < length; i++) out[i] /= Math.max(weight[i], 0.5);
+  for (let i = 0; i < 64 && i < length; i++) out[length-1-i] *= i/64;
+  return out;
+}
 // A short effect is used whole. Longer material is cut into its loudest short pieces.
-function makeAtoms(material, followPitch){
+function makeAtoms(material, followPitch, allowStretch){
   const clip = trimSilence(material);
   let pieces = [clip], pitches = [0];
   if (clip.length > RATE*1.5){
@@ -202,11 +230,18 @@ function makeAtoms(material, followPitch){
   } else if (followPitch){
     pitches = Array.from({length:61}, (_, i) => i - 24);   // 2 octaves down to 3 up
   }
+  const long = clip.length > RATE*1.5;
+  const factors = !allowStretch ? [1] : long ? [1, 2] : [1, 0.5, 2, 4];
   const atoms = [];
   for (const piece of pieces) for (const semitones of pitches){
-    const audio = repitch(piece, semitones);
-    const len = Math.min(MAXLEN, Math.ceil(audio.length/STEP) + 2);
-    atoms.push({audio, len, spec: bands(audio, len)});
+    const pitched = repitch(piece, semitones);
+    for (const factor of factors){
+      // stretched versions of a single effect only need every other pitch
+      if (factor !== 1 && !long && semitones % 2) continue;
+      const audio = stretch(pitched, factor);
+      const len = Math.min(MAXLEN, Math.ceil(audio.length/STEP) + 2);
+      atoms.push({audio, len, factor, spec: bands(audio, len)});
+    }
   }
   return atoms;
 }
@@ -311,7 +346,7 @@ function prepare(){
   const length = target.data.length;
   let peak = 0; for (const v of target.data) peak = Math.max(peak, Math.abs(v));
   if (peak < 1e-4) throw new Error('the target sound is silent');
-  return {kind:'sound', length, peak, atoms:makeAtoms(material, $('pitch').checked),
+  return {kind:'sound', length, peak, atoms:makeAtoms(material, $('pitch').checked, $('stretch').checked),
           R:bands(target.data, Math.ceil(length/STEP))};
 }
 
@@ -366,7 +401,7 @@ $('start').onclick = () => {
       const m = e.data;
       if (isSound){
         job.hits = m.hits;
-        job.stats = `${m.hits.length} clips placed · ${m.seconds.toFixed(0)}s · match ${m.score.toFixed(1)}%`;
+        job.stats = `${m.hits.length} clips placed (${m.hits.filter(h => job.atoms[h[1]].factor !== 1).length} stretched) · ${m.seconds.toFixed(0)}s · match ${m.score.toFixed(1)}%`;
         wave(mix(job, m.hits));
       } else {
         job.perm = m.perm;
